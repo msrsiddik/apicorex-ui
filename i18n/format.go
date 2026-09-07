@@ -58,6 +58,21 @@ func Money(ctx context.Context, poisha int64) string {
 	return latinDigits(formatted)
 }
 
+// MoneyInWords writes an amount out in words for the line a printed voucher,
+// receipt or payslip carries under the figures.
+//
+// On paper the figures are what gets signed and the words are what stops a
+// 4,200 becoming a 14,200 afterwards. Both languages count in lakh and crore:
+// an English voucher printed in Bangladesh saying "four hundred and twenty
+// thousand" is arithmetically right and unreadable to whoever checks it against
+// ৪,২০,০০০.
+func MoneyInWords(ctx context.Context, poisha int64) string {
+	if FromContext(ctx).IsBangla() {
+		return bn.TakaInWords(poisha)
+	}
+	return bn.TakaInWordsEN(poisha)
+}
+
 // Date formats a calendar date.
 //
 // Rendered in Asia/Dhaka, never UTC: a payment taken at 9pm Dhaka time must
