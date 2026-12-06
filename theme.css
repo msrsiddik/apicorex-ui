@@ -50,13 +50,17 @@
   --color-neutral: oklch(32% 0.01 240);
   --color-neutral-content: oklch(98% 0 0);
 
-  --color-info: oklch(58% 0.10 240);
+  /* Darker than they were, for white text. Contrast against --*-content was 4.1
+     (info), 4.3 (success) and 5.2 (error); small text needs 4.5 and a toast's
+     message is 14px. Now 5.8, 6.0 and 6.4. QA's F-012 was the error toast reading
+     as pale text on red. Warning keeps its own dark content colour. */
+  --color-info: oklch(50% 0.10 240);
   --color-info-content: oklch(99% 0 0);
-  --color-success: oklch(56% 0.12 150);
+  --color-success: oklch(48% 0.12 150);
   --color-success-content: oklch(99% 0 0);
   --color-warning: oklch(68% 0.13 75);
   --color-warning-content: oklch(20% 0.03 75);
-  --color-error: oklch(55% 0.18 25);
+  --color-error: oklch(50% 0.18 25);
   --color-error-content: oklch(99% 0 0);
 
   /* Softly rounded, not pill-shaped: this is a working tool, and heavy
