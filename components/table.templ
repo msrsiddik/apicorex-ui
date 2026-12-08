@@ -156,6 +156,10 @@ type Column struct {
 	// Hide drops the column on narrow screens. Used for detail an office
 	// laptop shows but a phone does not need.
 	Hide bool
+	// HideBelow hides the column until the screen is at least this wide ("xl" or
+	// "2xl"), for a column a table only has room for on a big screen. Like Hide,
+	// the cell reappears as a line when the table is a card list.
+	HideBelow string
 	// Width is a Tailwind width class. Without one the browser gives the widest
 	// text column all the slack, which leaves a roll-number column absurdly
 	// wide and squeezes everything that matters.
@@ -182,6 +186,21 @@ type TableProps struct {
 	// theme.css. Without it the table keeps its horizontal scroll, with an edge
 	// shadow saying there is more to the right.
 	Cards bool
+	// CardsLg moves the card list's breakpoint from 768px up to 1280px, for a
+	// table too wide for a tablet or a small laptop (a 1024px screen leaves a
+	// table about 734px once the sidebar has its 240). A table with seven or more
+	// columns gets it without asking (see cardsLg).
+	CardsLg bool
+	// Wide marks a table that is wide on purpose — a ledger, a day book, a trial
+	// balance: its cells keep their own widths instead of wrapping at about 32
+	// characters, and the table scrolls inside its card when it must.
+	Wide bool
+}
+
+// cardsLg reports whether the card list starts below 1280px: asked for, or a
+// table of seven or more columns, which has no room for them on a tablet.
+func (p TableProps) cardsLg() bool {
+	return p.Cards && (p.CardsLg || len(p.Columns) >= 7)
 }
 
 // PageInfo is the current slice of a result set.
@@ -202,7 +221,8 @@ templ Table(p TableProps, rows templ.Component) {
 	     filter that brings long rows or takes them away flips it either way. -->
 	<div
 		class={ "overflow-x-auto rounded-lg border border-base-300 bg-base-100",
-			templ.KV("max-md:overflow-visible", p.Cards) }
+			templ.KV("max-md:overflow-visible", p.Cards && !p.cardsLg()),
+			templ.KV("max-xl:overflow-visible", p.cardsLg()) }
 		:class="fit ? 'lg:overflow-visible' : ''"
 		x-data="{ fit: false, measure() { const t = this.$refs.table; if (t) { this.fit = t.getBoundingClientRect().width <= this.$el.clientWidth + 1 } } }"
 		x-init="measure(); const ro = new ResizeObserver(() => measure()); ro.observe($refs.table); ro.observe($el)"
@@ -210,7 +230,7 @@ templ Table(p TableProps, rows templ.Component) {
 		<!-- w-full plus per-column widths: without them the browser hands all
 		     the slack to the widest text column, leaving a roll-number column
 		     absurdly wide and squeezing the name it sits beside. -->
-		<table x-ref="table" class={ "table table-sticky w-full", templ.KV("table-cards", p.Cards) }>
+		<table x-ref="table" class={ "table table-sticky w-full", templ.KV("table-cards", p.Cards), templ.KV("table-cards-lg", p.cardsLg()), templ.KV("table-wide", p.Wide) }>
 			<thead>
 				<tr>
 					for _, col := range p.Columns {
@@ -232,7 +252,9 @@ templ columnHeader(col Column, p TableProps) {
 	<th
 		class={ col.Width,
 			templ.KV("text-end", col.Numeric),
-			templ.KV("hidden lg:table-cell", col.Hide) }
+			templ.KV("hidden lg:table-cell", col.Hide && col.HideBelow == ""),
+			templ.KV("hidden xl:table-cell", col.HideBelow == "xl"),
+			templ.KV("hidden 2xl:table-cell", col.HideBelow == "2xl") }
 		if col.Sort != "" && col.Sort == p.SortKey {
 			aria-sort={ ariaSort(p.SortDesc) }
 		}

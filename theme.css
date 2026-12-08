@@ -238,7 +238,7 @@ div.overflow-x-auto:is(.rounded-lg, .rounded-box, .rounded-xl).bg-base-100 {
    the bottom end, hide is dropped. */
 @media (max-width: 767px) {
   .table-cards,
-  .table-cards tbody { display: block; width: 100%; }
+  .table-cards tbody { display: block; width: 100%; max-width: 100%; }
   .table-cards thead { display: none; }
   .table-cards tbody tr {
     display: grid;
@@ -249,7 +249,7 @@ div.overflow-x-auto:is(.rounded-lg, .rounded-box, .rounded-xl).bg-base-100 {
     border-bottom: 1px solid var(--color-base-300);
   }
   .table-cards tbody tr:last-child { border-bottom: 0; }
-  .table-cards td { display: block; min-width: 0; padding: 0; border: 0; max-width: none; }
+  .table-cards td { display: block; min-width: 0; padding: 0; border: 0; max-width: none; overflow-wrap: anywhere; }
   .table-cards td[data-card="title"] { grid-column: 1; grid-row: 1; font-weight: 600; }
   .table-cards td[data-card="badge"] { grid-column: 2; grid-row: 1; }
   .table-cards td[data-card="meta"] {
@@ -264,6 +264,108 @@ div.overflow-x-auto:is(.rounded-lg, .rounded-box, .rounded-xl).bg-base-100 {
   /* A cell the markup hides on a phone because the table has no room for it
      (hidden lg:table-cell) has room here, as a meta line. */
   .table-cards td.hidden[data-card] { display: block; }
+}
+
+/* ── Free text in a table, and where the actions go ───────────────────────────
+   Names, notes, memos and addresses have no upper length, and the actions are the
+   last column, so the longest name used to push the buttons off the edge and the
+   office scrolled sideways to find them. From tablet width up:
+   - a text cell wraps inside about 32 characters (any break, even inside a long
+     word: "anywhere" lowers a cell's minimum width, which is wanted here, unlike
+     in running text where main{overflow-wrap:break-word} stays right);
+   - numbers, dates (.tabular, .text-end, .whitespace-nowrap), badges and the
+     actions cell are left as they are, and a table that is wide on purpose (a
+     ledger, a trial balance) says .table-wide and keeps its own widths;
+   - the actions cell never wraps or squeezes, and is pinned to the end of the
+     row with the row's background and a soft edge, so it is in view even when
+     the table still scrolls. Below 1280px the buttons in it stack, so the cell
+     stays narrow. */
+@media (min-width: 768px) {
+  .table:not(.table-wide) td { overflow-wrap: anywhere; }
+  .table:not(.table-wide) td:not(.text-end, .tabular, .whitespace-nowrap, .td-actions, .td-wide, [data-card="badge"], [data-card="action"]):not(:has(.btn, form, select, input, .badge)) {
+    max-width: 32ch;
+  }
+  .table td:is(.td-actions, :last-child:has(.btn, button, form)) {
+    white-space: nowrap;
+    overflow-wrap: normal;
+    width: 1%;
+    position: sticky;
+    inset-inline-end: 0;
+    z-index: 1;
+    background-color: var(--color-base-100);
+    box-shadow: -10px 0 8px -8px color-mix(in oklab, var(--color-base-content) 14%, transparent);
+  }
+  .table tbody tr:hover td:is(.td-actions, :last-child:has(.btn, button, form)) {
+    background-color: color-mix(in oklab, var(--color-base-content) 3.5%, var(--color-base-100));
+  }
+}
+@media (min-width: 768px) and (max-width: 1279px) {
+  .table td:is(.td-actions, :last-child:has(.btn, button, form)) > div.flex {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.25rem;
+  }
+}
+@media print {
+  .table td:is(.td-actions, :last-child:has(.btn, button, form)) { position: static; box-shadow: none; }
+}
+
+/* The same card list for a table too wide for a tablet or a small laptop: below
+   1280px rather than 768px (the sidebar takes 240px of a 1024px screen, so a table
+   has about 734px, not 1024), for any table marked .table-cards-lg-lg (the kit marks one
+   with seven or more columns, or asks for it with TableProps.CardsLg). The rules are
+   the ones above, under the other class and the other width.
+   Original note, for the 768px version: each row of a .table-cards-lg table is a card. The cells
+   say what they are with data-card: title and badge share the first line, meta
+   cells are small muted lines (a data-label prefixes them), the action sits at
+   the bottom end, hide is dropped. */
+@media (max-width: 1279px) {
+  .table-cards-lg,
+  .table-cards-lg tbody { display: block; width: 100%; max-width: 100%; }
+  .table-cards-lg thead { display: none; }
+  .table-cards-lg tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 0.2rem 0.75rem;
+    padding: 0.8rem 1rem;
+    border-bottom: 1px solid var(--color-base-300);
+  }
+  .table-cards-lg tbody tr:last-child { border-bottom: 0; }
+  .table-cards-lg td { display: block; min-width: 0; padding: 0; border: 0; max-width: none; overflow-wrap: anywhere; }
+  .table-cards-lg td[data-card="title"] { grid-column: 1; grid-row: 1; font-weight: 600; }
+  .table-cards-lg td[data-card="badge"] { grid-column: 2; grid-row: 1; }
+  .table-cards-lg td[data-card="meta"] {
+    grid-column: 1 / -1;
+    font-size: 0.875rem;
+    color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+    text-align: start;
+  }
+  .table-cards-lg td[data-label]::before { content: attr(data-label) ": "; color: color-mix(in oklab, var(--color-base-content) 70%, transparent); }
+  .table-cards-lg td[data-card="action"] { grid-column: 1 / -1; justify-self: end; margin-top: 0.35rem; }
+  .table-cards-lg td[data-card="hide"] { display: none; }
+  /* A cell the markup hides on a phone because the table has no room for it
+     (hidden lg:table-cell) has room here, as a meta line. */
+  .table-cards-lg td.hidden[data-card] { display: block; }
+}
+
+/* In the card list the actions cell is a card's last line, not a pinned column:
+   undo the pinning, the squeeze and the stacking above. */
+@media (min-width: 768px) and (max-width: 1279px) {
+  .table-cards-lg td:is(.td-actions, :last-child:has(.btn, button, form)) {
+    position: static;
+    width: auto;
+    white-space: normal;
+    box-shadow: none;
+    background-color: transparent;
+  }
+  .table-cards-lg td:is(.td-actions, :last-child:has(.btn, button, form)) > div.flex {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+  }
+  .table-cards-lg tbody tr:hover td:is(.td-actions, :last-child:has(.btn, button, form)) { background-color: transparent; }
 }
 
 /* A result in the command palette: one row, highlighted while the arrow keys or
