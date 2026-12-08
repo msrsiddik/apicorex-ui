@@ -34,7 +34,11 @@
   color-scheme: light;
 
   --color-base-100: oklch(100% 0 0);
-  --color-base-200: oklch(98% 0.002 240);
+  /* Warmer and a little deeper than it was (98% / 0.002 / 240): the page sits
+     behind white cards, and at 98% the two were so close that every card needed
+     a border to be seen. 96.5% against white is 1.1:1, enough with the soft
+     shadow below. Body text on it is still 14.4:1 (it was 15.3:1). */
+  --color-base-200: oklch(96.5% 0.005 85);
   --color-base-300: oklch(93% 0.004 240);
   --color-base-content: oklch(25% 0.01 240);
 
@@ -67,11 +71,292 @@
      rounding reads as consumer-playful next to dense data. */
   --radius-selector: 0.375rem;
   --radius-field: 0.5rem;
-  --radius-box: 0.75rem;
+  --radius-box: 1rem;
 
   --size-selector: 0.25rem;
   --size-field: 0.25rem;
   --border: 1px;
   --depth: 0;
   --noise: 0;
+}
+
+
+/* ── Raised surfaces, focus ─────────────────────────────────────────────────
+   Plain CSS in the same file because it is part of the same decision: where
+   the theme says what a card is, it also says how a card is lifted. */
+
+:root {
+  /* One soft shadow, used for every raised card. It replaces the grey border
+     the cards used to wear: a border on every layer of a screen reads as a grid
+     of boxes. Two layers — a tight contact shadow and a wide faint one — so it
+     stays visible on the warm page without looking like a drop shadow. */
+  --shadow-raised:
+    0 1px 2px oklch(25% 0.01 240 / 0.06),
+    0 4px 14px oklch(25% 0.01 240 / 0.06);
+}
+
+/* A card is a bordered, white, rounded container. The markup writes
+   "border border-base-300 bg-base-100 rounded-lg|xl|box" in a couple of hundred
+   places; matching that shape here changes them all at once instead of editing
+   each. The border stays in the box model (transparent, not removed), so
+   nothing shifts by a pixel. Dropdown panels keep their own border and shadow. */
+:is(.rounded-lg, .rounded-xl, .rounded-box).border.border-base-300.bg-base-100:not(.dropdown-content) {
+  border-color: transparent;
+  border-radius: var(--radius-box);
+  box-shadow: var(--shadow-raised);
+}
+
+/* On paper a shadow prints as a grey smudge and a card with no edge is a block
+   of text floating on the page: back to the plain border. */
+@media print {
+  :is(.rounded-lg, .rounded-xl, .rounded-box).border.border-base-300.bg-base-100:not(.dropdown-content) {
+    border-color: var(--color-base-300);
+    box-shadow: none;
+  }
+}
+
+/* One focus style: a single primary ring.
+   DaisyUI draws its own ring on a field (a dark 2px outline offset from the
+   border, plus a shadow) and the panel used to add a second one on top through
+   a global :focus-visible rule, so a focused sign-in field showed two rings of
+   two different colours. Fields now take the primary colour for the one DaisyUI
+   already draws, with the outline hugging the border; everything else that can
+   take focus gets the same ring. */
+.input:focus,
+.input:focus-within,
+.select:focus,
+.select:focus-within,
+.textarea:focus,
+.textarea:focus-within {
+  --input-color: var(--color-primary);
+  border-color: var(--color-primary);
+  outline: 2px solid var(--color-primary);
+  outline-offset: -1px;
+  box-shadow: none;
+}
+/* A field that wraps a bare <input> (the "label.input" form) is focused by its
+   child; the child must not draw a second ring inside the first. */
+.input :focus-visible,
+.select :focus-visible,
+.textarea :focus-visible {
+  outline: none;
+}
+:is(a, button, summary, [tabindex], .btn, .checkbox, .radio, .toggle):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* ── Bangla reads small beside Latin ────────────────────────────────────────
+   At the same pixel size Bangla letters look smaller and lighter than Latin
+   ones (their x-height is lower), so a 14px label is comfortable in English and
+   thin in Bangla. Step the two small sizes up for Bangla only; the face has no
+   500 weight, so size is the one lever. Tailwind's text-sm is 14px and text-xs
+   is 12px. */
+html[lang="bn"] .text-sm { font-size: 0.9375rem; line-height: 1.5; }
+html[lang="bn"] .text-xs { font-size: 0.875rem; line-height: 1.5; }
+
+/* Money never breaks across lines. A right-aligned figure cell, a definition
+   value and a stat tile hold an amount, and an amount that wraps puts the taka
+   sign on a line of its own above the digits — which reads as a different,
+   smaller number (QA: the ledger journal at 390px). The cell widens or its
+   container scrolls instead. */
+td:is(.text-right, .text-end):is(.tabular, .tabular-nums),
+dd.tabular,
+.stat-value,
+td.num {
+  white-space: nowrap;
+}
+
+/* Amber text that can be read. --color-warning is a fill colour (68% lightness):
+   as text it measured 2.6:1 on the page and 2.9:1 on white, under the 3:1 even a
+   large heading needs. Every text-warning (alerts, the dashboard banner) takes a
+   darker amber of the same hue instead: 5.8:1 on its own tint, 6.2:1 on the page.
+   Fills (bg-warning, badges) are untouched. */
+:root { --color-warning-ink: oklch(48% 0.1 70); }
+.text-warning { color: var(--color-warning-ink); }
+
+/* Long text that has no spaces (a name pasted as one word, a URL, a reference)
+   must wrap or be cut, never widen the page. Two causes, two rules. A grid or
+   flex item's minimum width is its content's, so a child of a grid is allowed to
+   be narrower than its text; and text with no break opportunity is allowed to
+   break anywhere once it would otherwise overflow. "break-word", not "anywhere":
+   the latter also lowers a table cell's minimum width and squeezes ordinary
+   words apart instead of letting a wide table scroll. (QA F-071: a 96-character
+   guardian name made the profile 1,073px wide on a 390px phone.) */
+main { overflow-wrap: break-word; }
+.grid > * { min-width: 0; }
+
+/* A soft badge writes its label in the status colour on a pale tint of it. The
+   warning fill is far too light to read as text (2.6:1), so the soft warning
+   badge takes the darker amber the rest of the suite uses for amber text. */
+.badge-soft.badge-warning { color: var(--color-warning-ink); }
+
+/* ── Tables ─────────────────────────────────────────────────────────────────
+   A sticky header on a long list (from lg up, where the table is not inside a
+   scroll container): the column labels stay under the app bar (4rem) instead of
+   scrolling away after one screen. A soft fill, not white, so rows slide under
+   it visibly. */
+@media (min-width: 1024px) {
+  .table-sticky thead th {
+    position: sticky;
+    top: 4rem;
+    z-index: 5;
+    background: color-mix(in oklab, var(--color-base-200) 55%, var(--color-base-100));
+    box-shadow: 0 1px 0 var(--color-base-300);
+  }
+  .table-sticky thead th:first-child { border-start-start-radius: var(--radius-box); }
+  .table-sticky thead th:last-child { border-start-end-radius: var(--radius-box); }
+}
+@media print {
+  .table-sticky thead th { position: static; box-shadow: none; background: transparent; }
+}
+/* Row hover: a tint, not a colour change. */
+.table tbody tr:hover { background: color-mix(in oklab, var(--color-base-content) 3.5%, transparent); }
+
+/* Where a table does scroll sideways, a soft shadow on the edge that still has
+   more beyond it (the classic scroll-shadow: two plain gradients that scroll
+   away with the content cover two shadows that do not). Without it a clipped
+   column looks like the whole table. */
+div.overflow-x-auto:is(.rounded-lg, .rounded-box, .rounded-xl).bg-base-100 {
+  background-image:
+    linear-gradient(to right, var(--color-base-100) 30%, transparent),
+    linear-gradient(to left, var(--color-base-100) 30%, transparent),
+    radial-gradient(farthest-side at 0 50%, oklch(25% 0.01 240 / 0.22), transparent),
+    radial-gradient(farthest-side at 100% 50%, oklch(25% 0.01 240 / 0.22), transparent);
+  background-position: left center, right center, left center, right center;
+  background-repeat: no-repeat;
+  background-size: 2.5rem 100%, 2.5rem 100%, 0.9rem 100%, 0.9rem 100%;
+  background-attachment: local, local, scroll, scroll;
+}
+@media print {
+  div.overflow-x-auto:is(.rounded-lg, .rounded-box, .rounded-xl).bg-base-100 { background-image: none; }
+}
+
+/* Card list: below 768px each row of a .table-cards table is a card. The cells
+   say what they are with data-card: title and badge share the first line, meta
+   cells are small muted lines (a data-label prefixes them), the action sits at
+   the bottom end, hide is dropped. */
+@media (max-width: 767px) {
+  .table-cards,
+  .table-cards tbody { display: block; width: 100%; }
+  .table-cards thead { display: none; }
+  .table-cards tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 0.2rem 0.75rem;
+    padding: 0.8rem 1rem;
+    border-bottom: 1px solid var(--color-base-300);
+  }
+  .table-cards tbody tr:last-child { border-bottom: 0; }
+  .table-cards td { display: block; min-width: 0; padding: 0; border: 0; max-width: none; }
+  .table-cards td[data-card="title"] { grid-column: 1; grid-row: 1; font-weight: 600; }
+  .table-cards td[data-card="badge"] { grid-column: 2; grid-row: 1; }
+  .table-cards td[data-card="meta"] {
+    grid-column: 1 / -1;
+    font-size: 0.875rem;
+    color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+    text-align: start;
+  }
+  .table-cards td[data-label]::before { content: attr(data-label) ": "; color: color-mix(in oklab, var(--color-base-content) 70%, transparent); }
+  .table-cards td[data-card="action"] { grid-column: 1 / -1; justify-self: end; margin-top: 0.35rem; }
+  .table-cards td[data-card="hide"] { display: none; }
+  /* A cell the markup hides on a phone because the table has no room for it
+     (hidden lg:table-cell) has room here, as a meta line. */
+  .table-cards td.hidden[data-card] { display: block; }
+}
+
+/* A result in the command palette: one row, highlighted while the arrow keys or
+   the pointer are on it. aria-selected carries the state, so a screen reader and
+   the tint agree about which row is current. */
+.palette-option {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-field);
+  font-size: 0.9375rem;
+}
+.palette-option[aria-selected="true"] {
+  background: color-mix(in oklab, var(--color-primary) 10%, transparent);
+  color: var(--color-primary);
+}
+
+/* ── Loading a list ─────────────────────────────────────────────────────────
+   While a list is being replaced (a search, a filter, a sort, a page) its rows
+   are drawn as pale bars in the table's own shape, in place of the old rows
+   dimmed to half: the layout does not move when the answer arrives, and a slow
+   answer reads as loading rather than frozen. The top progress bar stays. The
+   shimmer is skipped for anyone who has asked for less motion; the bars are
+   still there, just still. */
+.is-loading-list tbody td { position: relative; }
+/* Nothing changes for the first 150ms: a fast answer never shows a skeleton, so
+   typing in the search box does not make the list flicker. */
+.is-loading-list tbody td > * { animation: list-hide 0s linear 0.15s forwards; }
+@keyframes list-hide { to { visibility: hidden; } }
+@keyframes list-show { to { opacity: 1; } }
+.is-loading-list tbody td::after {
+  content: "";
+  position: absolute;
+  inset: 0.85rem 0.75rem;
+  border-radius: 0.375rem;
+  background: linear-gradient(90deg, var(--color-base-200) 25%, var(--color-base-300) 37%, var(--color-base-200) 63%);
+  background-size: 400% 100%;
+  opacity: 0;
+  animation: list-show 0s linear 0.15s forwards, list-shimmer 1.4s ease infinite;
+}
+@keyframes list-shimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+@media (prefers-reduced-motion: reduce) {
+  .is-loading-list tbody td::after { animation: list-show 0s linear 0.15s forwards; background: var(--color-base-200); }
+}
+@media (max-width: 767px) {
+  .table-cards.is-loading-list tbody td, .is-loading-list .table-cards tbody td { min-height: 1.1rem; }
+}
+
+
+/* ── Text size on small controls ────────────────────────────────────────────
+   DaisyUI draws btn-xs at 11px and badge-xs at 10px. Nothing in this suite is
+   set below 12px, on any width (QA F-097). */
+.btn-xs, .badge-xs { font-size: 0.75rem; }
+
+/* ── Touch targets ──────────────────────────────────────────────────────────
+   A finger needs 44px. Small controls (btn-xs, btn-sm, the plain input and
+   select at 40px) keep their small *look* on a mouse and become 44px tall where
+   the pointer is coarse or the screen narrow (QA F-096). The padding and the
+   type stay as they are, only the box grows; the box is the hit area.
+   Checkboxes, radios and switches draw a 24px control, and growing that would
+   make a form of chunky boxes, so their hit area is widened by an invisible
+   layer instead, twelve pixels each way. Neighbouring rows are 44px apart or more,
+   so the layers do not overlap. Links in a table cell or a card are the one
+   thing on a list a person taps, and become 44px tall lines. */
+@media (pointer: coarse), (max-width: 767px) {
+  .btn, .tab { min-height: 2.75rem; }
+  .btn:where(.btn-square, .btn-circle) { min-width: 2.75rem; }
+  .input, .select, .file-input { min-height: 2.75rem; }
+  .checkbox, .radio, .toggle { position: relative; }
+  .checkbox::after, .radio::after, .toggle::after {
+    content: "";
+    position: absolute;
+    inset: -0.75rem;
+  }
+  .menu :where(li > a, li > button, summary) { min-height: 2.75rem; }
+  /* A small inline target that cannot grow (a phone number in a sentence, a chip
+     beside a name): .tap gives it the same invisible layer. Isolated targets
+     only: rows closer than 44px apart would cover each other's layers, so a
+     list of links gets real 44px lines instead. */
+  .tap { position: relative; }
+  .tap::after { content: ""; position: absolute; inset: -0.7rem -0.25rem; }
+  /* A disclosure's summary line. */
+  details > summary:not(.btn) { min-height: 2.75rem; }
+  td a:not(.btn, .badge) {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 2.75rem;
+    /* anywhere, not break-word: inside a flex box only this lets a name with no
+       spaces in it shrink below its own length instead of widening the page. */
+    overflow-wrap: anywhere;
+  }
 }

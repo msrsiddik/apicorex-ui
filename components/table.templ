@@ -70,7 +70,7 @@ type Option struct {
 // class, type a name, and the class filter silently stopped applying while the
 // dropdown still showed it selected.
 templ Toolbar(t TableToolbar) {
-	<div class="list-toolbar mb-4 flex flex-wrap items-end gap-3">
+	<div class="list-toolbar mb-4 flex flex-wrap items-end gap-3 print:hidden">
 		if t.SearchName != "" {
 			<div class="min-w-56 flex-1">
 				<label class="sr-only" for={ t.SearchName }>
@@ -173,6 +173,15 @@ type TableProps struct {
 	QueryTail string // extra query parameters to preserve across sorts
 
 	Page PageInfo
+
+	// Cards turns each row into a stacked card below 768px, for the lists a phone
+	// is used for (students, fees, guardians): the name and the status on the
+	// first line, the secondary fields beneath as small muted lines, the row's
+	// action at the bottom end — and no sideways scrolling. The rows say which
+	// cell is which with data-card (title, badge, meta, action, hide); see
+	// theme.css. Without it the table keeps its horizontal scroll, with an edge
+	// shadow saying there is more to the right.
+	Cards bool
 }
 
 // PageInfo is the current slice of a result set.
@@ -184,11 +193,24 @@ type PageInfo struct {
 
 // Table wraps a caller-supplied set of rows in the shared chrome.
 templ Table(p TableProps, rows templ.Component) {
-	<div class="overflow-x-auto rounded-lg border border-base-300 bg-base-100">
+	<!-- A table scrolls sideways inside its card, always, unless it fits. A sticky
+	     header sticks to its scroll container rather than the page, so a table that
+	     fits (the usual case from lg up) gives up the container and its header
+	     stays under the app bar while the list scrolls; one wider than its card
+	     keeps scrolling inside it instead of widening the page (QA F-076). The
+	     measuring is the browser's, and it follows the table's own size, so a
+	     filter that brings long rows or takes them away flips it either way. -->
+	<div
+		class={ "overflow-x-auto rounded-lg border border-base-300 bg-base-100",
+			templ.KV("max-md:overflow-visible", p.Cards) }
+		:class="fit ? 'lg:overflow-visible' : ''"
+		x-data="{ fit: false, measure() { const t = this.$refs.table; if (t) { this.fit = t.getBoundingClientRect().width <= this.$el.clientWidth + 1 } } }"
+		x-init="measure(); const ro = new ResizeObserver(() => measure()); ro.observe($refs.table); ro.observe($el)"
+	>
 		<!-- w-full plus per-column widths: without them the browser hands all
 		     the slack to the widest text column, leaving a roll-number column
 		     absurdly wide and squeezing the name it sits beside. -->
-		<table class="table w-full">
+		<table x-ref="table" class={ "table table-sticky w-full", templ.KV("table-cards", p.Cards) }>
 			<thead>
 				<tr>
 					for _, col := range p.Columns {
@@ -353,19 +375,48 @@ func pageEnd(pi PageInfo) int {
 	return end
 }
 
-// StatusBadge shows a status with both colour and words.
+// StatusBadge shows a status with an icon, a word and a soft tint.
 //
 // Never colour alone: these screens are printed in black and white,
 // photographed, and read by people with colour-vision deficiency. The same
-// rule the tabulation sheet follows.
+// rule the tabulation sheet follows. The icon is derived from the kind, so every
+// existing caller gets one without a change (success a check, warning a clock,
+// error an alert, neutral a dot); a caller that knows the status better says so
+// with StatusBadgeIcon (paid is a check, partial a half circle, overdue a
+// triangle).
 templ StatusBadge(kind, label string) {
+	@StatusBadgeIcon(kind, label, "")
+}
+
+// StatusBadgeIcon is StatusBadge with the icon named. An empty or unknown name
+// falls back to the kind's own.
+templ StatusBadgeIcon(kind, label, icon string) {
 	<span
-		class={ "badge badge-sm gap-1",
+		class={ "badge badge-soft gap-1 whitespace-nowrap",
 			templ.KV("badge-success", kind == "success"),
 			templ.KV("badge-warning", kind == "warning"),
 			templ.KV("badge-error", kind == "error"),
-			templ.KV("badge-ghost", kind == "neutral") }
+			templ.KV("badge-neutral", kind != "success" && kind != "warning" && kind != "error") }
 	>
+		@Icon(badgeIcon(kind, icon), "size-3.5 shrink-0")
 		{ label }
 	</span>
+}
+
+// badgeIcon is the glyph for a badge: the one asked for when the kit has it,
+// else the kind's default.
+func badgeIcon(kind, icon string) string {
+	if icon != "" && hasIcon(icon) {
+		return icon
+	}
+	switch kind {
+	case "success":
+		return "check-circle"
+	case "warning":
+		return "clock"
+	case "error":
+		return "alert-circle"
+	default:
+		return "circle-dot"
+	}
 }

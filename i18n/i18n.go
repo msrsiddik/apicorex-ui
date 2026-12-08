@@ -269,6 +269,18 @@ func ParseAcceptLanguage(header string) Locale {
 	return ""
 }
 
+// LocaleCookie remembers a person's language for the whole suite. One name, read
+// by every panel and by the sign-in page, because the cookie is sent to every
+// path on the host: two names meant a choice made in one panel was invisible to
+// the next (the ledger stayed in Bangla after the school half went English).
+const LocaleCookie = "lang"
+
+// LegacyLocaleCookie is what Schoolyze wrote before the name was shared. It is
+// still read, after LocaleCookie, so nobody who chose English last month is
+// quietly reset to Bangla by the release that renames the cookie. Nothing writes
+// it any more; drop the fallback once a release has gone by.
+const LegacyLocaleCookie = "schoolyze_locale"
+
 // FromRequest picks the locale for one HTTP request: an explicit ?lang, then a
 // remembered cookie, then Accept-Language, then the default.
 //
@@ -282,8 +294,10 @@ func FromRequest(r *http.Request) Locale {
 	if v := r.URL.Query().Get("lang"); Valid(v) {
 		return Locale(v)
 	}
-	if c, err := r.Cookie("lang"); err == nil && Valid(c.Value) {
-		return Locale(c.Value)
+	for _, name := range []string{LocaleCookie, LegacyLocaleCookie} {
+		if c, err := r.Cookie(name); err == nil && Valid(c.Value) {
+			return Locale(c.Value)
+		}
 	}
 	if l := ParseAcceptLanguage(r.Header.Get("Accept-Language")); l != "" {
 		return l

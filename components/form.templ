@@ -1,6 +1,11 @@
 package components
 
-import "github.com/msrsiddik/apicorex-ui/i18n"
+import (
+	"context"
+	"strings"
+
+	"github.com/msrsiddik/apicorex-ui/i18n"
+)
 
 // Shared form and feedback components.
 //
@@ -191,20 +196,103 @@ templ HXToastFragment(target templ.Component, kind, message string) {
 // that creates the first one, so an empty screen is a starting point rather
 // than a dead end.
 templ EmptyState(title, help string, action templ.Component) {
-	<div class="flex flex-col items-center justify-center rounded-lg border border-dashed border-base-300 px-6 py-16 text-center">
-		<div class="rounded-full bg-base-200 p-3 text-base-content/40">
-			@Icon("inbox", "size-6")
+	@EmptyStateWith(EmptyProps{Title: title, Help: help, Primary: action})
+}
+
+// EmptyProps is everything an empty list can say.
+type EmptyProps struct {
+	// Icon is a kit glyph name; "inbox" when empty.
+	Icon  string
+	Title string // already translated; one line
+	Help  string // already translated; one line, says what would be here or why nothing matched
+	// Primary is the one button: "Add the first student", or "Clear filters".
+	Primary templ.Component
+	// SecondaryHref and SecondaryLabel are an optional quiet link beside it.
+	SecondaryHref  string
+	SecondaryLabel string
+}
+
+// EmptyStateWith is EmptyState with the icon and a secondary link. Two
+// situations use it and they say different things: "nothing exists yet" offers
+// to create the first one, and "the filters matched nothing" names the filters
+// and offers to clear them (NoResults).
+templ EmptyStateWith(p EmptyProps) {
+	<div class="flex flex-col items-center justify-center rounded-lg border border-dashed border-base-300 px-6 py-14 text-center">
+		<div class="rounded-full bg-primary/10 p-3.5 text-primary">
+			@Icon(emptyIcon(p.Icon), "size-6")
 		</div>
-		<p class="mt-4 font-medium">{ title }</p>
-		if help != "" {
-			<p class="mt-1 max-w-sm text-sm text-base-content/60">{ help }</p>
+		<p class="mt-4 font-medium">{ p.Title }</p>
+		if p.Help != "" {
+			<p class="mt-1 max-w-md text-sm text-base-content/60">{ p.Help }</p>
 		}
-		if action != nil {
-			<div class="mt-4">
-				@action
+		if p.Primary != nil || p.SecondaryHref != "" {
+			<div class="mt-5 flex flex-wrap items-center justify-center gap-3">
+				if p.Primary != nil {
+					@p.Primary
+				}
+				if p.SecondaryHref != "" {
+					<a href={ templ.SafeURL(p.SecondaryHref) } class="link link-hover text-sm">{ p.SecondaryLabel }</a>
+				}
 			</div>
 		}
 	</div>
+}
+
+func emptyIcon(name string) string {
+	if name == "" {
+		return "inbox"
+	}
+	return name
+}
+
+// NoResults is the empty state for a list whose filters matched nothing. The
+// explanation names what was asked for ("Nothing matches “Rahim”, Class: Six"),
+// since "no results" alone leaves the reader to remember which filters are on,
+// and the button clears them all by returning to the list without a query.
+templ NoResults(t TableToolbar, clearHref string) {
+	@EmptyStateWith(EmptyProps{
+		Icon:    "search",
+		Title:   i18n.T(ctx, "kit.common.no_results"),
+		Help:    noResultsHelp(ctx, t),
+		Primary: clearFiltersButton(clearHref),
+	})
+}
+
+templ clearFiltersButton(href string) {
+	<a href={ templ.SafeURL(href) } class="btn btn-outline btn-sm">
+		{ i18n.T(ctx, "kit.common.clear_filters") }
+	</a>
+}
+
+// ActiveFilters lists what a toolbar is currently asking for, in words: the
+// search text in quotes, then "Label: Value" for each filter that is not on
+// "everything".
+func ActiveFilters(t TableToolbar) []string {
+	var out []string
+	if t.SearchValue != "" {
+		out = append(out, "“"+t.SearchValue+"”")
+	}
+	for _, f := range t.Filters {
+		if f.Value == "" {
+			continue
+		}
+		label := f.Value
+		for _, o := range f.Options {
+			if o.Value == f.Value {
+				label = o.Label
+			}
+		}
+		out = append(out, f.Label+": "+label)
+	}
+	return out
+}
+
+func noResultsHelp(ctx context.Context, t TableToolbar) string {
+	active := ActiveFilters(t)
+	if len(active) == 0 {
+		return i18n.T(ctx, "kit.common.no_results_help")
+	}
+	return i18n.T(ctx, "kit.common.nothing_matches") + " " + strings.Join(active, ", ")
 }
 
 // PageHeader is the title row every screen starts with: what this page is, and
@@ -215,11 +303,11 @@ templ PageHeader(title, subtitle string, actions templ.Component) {
 		<div class="min-w-0">
 			<h1 class="text-xl font-semibold">{ title }</h1>
 			if subtitle != "" {
-				<p class="mt-0.5 text-sm text-base-content/60">{ subtitle }</p>
+				<p class="mt-0.5 text-sm text-base-content/70">{ subtitle }</p>
 			}
 		</div>
 		if actions != nil {
-			<div class="flex max-w-full flex-wrap items-center gap-2">
+			<div class="flex max-w-full flex-wrap items-center gap-2 print:hidden">
 				@actions
 			</div>
 		}

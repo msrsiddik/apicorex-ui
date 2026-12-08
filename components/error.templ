@@ -42,7 +42,7 @@ func errorIcon(kind string) string {
 		return "alert-triangle"
 	case "not_found":
 		return "search"
-	case "busy":
+	case "busy", "expired":
 		return "clock"
 	case "not_in_plan":
 		return "lock"
@@ -59,6 +59,8 @@ func errorTitleKey(kind string) string {
 		return "kit.error.not_found"
 	case "busy":
 		return "kit.error.busy"
+	case "expired":
+		return "kit.error.expired"
 	case "not_in_plan":
 		return "kit.error.not_in_plan"
 	default:
@@ -74,6 +76,8 @@ func errorHelpKey(kind string) string {
 		return "kit.common.no_results_help"
 	case "busy":
 		return "kit.error.busy_help"
+	case "expired":
+		return "kit.error.expired_help"
 	case "not_in_plan":
 		return "kit.error.not_in_plan_help"
 	default:

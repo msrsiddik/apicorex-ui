@@ -1,9 +1,11 @@
 package i18n
 
 import (
+	"context"
 	"embed"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -97,5 +99,16 @@ func TestFromRequestIgnoresNonsense(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "/accounts?lang=klingon", nil)
 	if got := FromRequest(r); got != Default {
 		t.Fatalf("an invalid ?lang gave %q", got)
+	}
+}
+
+// The taka sign stays on the same line as its figure.
+func TestMoneyGluesTheSignToTheDigits(t *testing.T) {
+	for _, loc := range []Locale{English, Bangla} {
+		ctx := WithLocale(context.Background(), loc)
+		got := Money(ctx, 125050)
+		if !strings.HasPrefix(got, "৳ ") || strings.Contains(got, "৳ ") {
+			t.Errorf("%s: %q does not join the sign to the figure with U+00A0", loc, got)
+		}
 	}
 }

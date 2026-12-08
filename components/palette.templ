@@ -1,0 +1,159 @@
+package components
+
+import (
+	"encoding/json"
+
+	"github.com/msrsiddik/apicorex-ui/i18n"
+)
+
+// The command palette: one box that finds a person or a page, from anywhere.
+//
+// The kit owns the box and the keyboard; the product owns what is found. A
+// product turns it on by setting Page.SearchHref to a route that answers
+// GET ?q=… with an HTML fragment of options, each an element with
+// role="option" and a data-href. The route is the place where permissions are
+// enforced: the palette only shows what the server sent, and hiding something
+// here would not be a control.
+
+// SearchButton is the header's way in: an icon below lg, with the word and the
+// shortcut from lg up.
+templ SearchButton() {
+	<button
+		type="button"
+		class="btn btn-ghost btn-sm gap-2 text-base-content/70 print:hidden lg:border lg:border-base-300"
+		aria-haspopup="dialog"
+		aria-label={ i18n.T(ctx, "kit.palette.search") }
+		@click="$dispatch('palette-open')"
+	>
+		@Icon("search", "size-4")
+		<span class="max-lg:hidden">{ i18n.T(ctx, "kit.palette.search") }</span>
+		<kbd class="kbd kbd-sm max-lg:hidden">Ctrl K</kbd>
+	</button>
+}
+
+// CommandPalette is the dialog. A native <dialog>, so the browser traps focus
+// inside it, Escape closes it, and focus goes back to whatever opened it. On a
+// phone it is the whole screen.
+templ CommandPalette(searchHref string) {
+	<div
+		x-data={ paletteState(searchHref) }
+		@palette-open.window="show()"
+		@keydown.window.ctrl.k.prevent="show()"
+		@keydown.window.meta.k.prevent="show()"
+		@keydown.window="slash($event)"
+		class="print:hidden"
+	>
+		<dialog x-ref="dlg" class="modal modal-top max-sm:items-stretch" @close="reset()" aria-label={ i18n.T(ctx, "kit.palette.search") }>
+			<div class="modal-box mx-auto flex max-h-[85vh] w-full max-w-2xl flex-col gap-0 p-0 max-sm:h-full max-sm:max-h-none max-sm:max-w-none max-sm:rounded-none sm:mt-[8vh]">
+				<div class="flex items-center gap-2 border-b border-base-300 px-4">
+					@Icon("search", "size-5 shrink-0 text-base-content/50")
+					<input
+						x-ref="q"
+						type="text"
+						name="q"
+						role="combobox"
+						autocomplete="off"
+						autocapitalize="off"
+						spellcheck="false"
+						aria-expanded="true"
+						aria-controls="palette-list"
+						:aria-activedescendant="activeIdVal"
+						placeholder={ i18n.T(ctx, "kit.palette.placeholder") }
+						class="h-14 w-full bg-transparent text-base outline-none"
+						hx-get={ searchHref }
+						hx-trigger="input changed delay:200ms, palette-load"
+						hx-target="#palette-results"
+						hx-swap="innerHTML"
+						hx-sync="this:replace"
+						hx-indicator="#page-progress"
+						@keydown.down.prevent="move(1)"
+						@keydown.up.prevent="move(-1)"
+						@keydown.enter.prevent="choose()"
+						x-model="q"
+					/>
+					<button type="button" class="btn btn-ghost btn-xs" @click="$refs.dlg.close()" aria-label={ i18n.T(ctx, "kit.action.cancel") }>
+						<kbd class="kbd kbd-xs max-sm:hidden">Esc</kbd>
+						<span class="sm:hidden">@Icon("x", "size-4")</span>
+					</button>
+				</div>
+				<div id="palette-list" role="listbox" class="min-h-0 flex-1 overflow-y-auto p-2" @htmx:after-swap="first()" @mouseover="hover($event)">
+					<!-- What was opened from here last, newest first, while the box is empty. -->
+					<template x-if="q === '' && recent.length">
+						<div>
+							<p class="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-base-content/60">{ i18n.T(ctx, "kit.palette.recent") }</p>
+							<template x-for="(r, i) in recent" :key="r.href">
+								<a :id="'palette-recent-' + i" role="option" tabindex="-1" :href="r.href" :data-href="r.href" class="palette-option" @click="remember(r)">
+									<span class="truncate" x-text="r.label"></span>
+								</a>
+							</template>
+						</div>
+					</template>
+					<div id="palette-results"></div>
+				</div>
+			</div>
+			<form method="dialog" class="modal-backdrop"><button>close</button></form>
+		</dialog>
+	</div>
+}
+
+// paletteState is the box's Alpine state: the query, what is highlighted, and the
+// last five places opened from here (kept in the browser, per person).
+func paletteState(searchHref string) string {
+	href, _ := json.Marshal(searchHref)
+	return `{ q: '', active: -1, activeIdVal: '', recent: [], href: ` + string(href) + `,
+        options() { return [...this.$refs.dlg.querySelectorAll('[role=option]:not([hidden])')] },
+        show() {
+            if (this.$refs.dlg.open) { return }
+            try { this.recent = JSON.parse(localStorage.getItem('paletteRecent') || '[]').slice(0, 5) } catch (e) { this.recent = [] }
+            this.$refs.dlg.showModal();
+            this.$nextTick(() => { this.$refs.q.focus(); htmx.trigger(this.$refs.q, 'palette-load'); this.first() });
+        },
+        reset() {
+            this.q = ''; this.active = -1; this.activeIdVal = '';
+            // A closed dialog must not keep the focus: the "/" shortcut ignores keys
+            // typed into a text field, and the hidden search box is one (QA F-086).
+            const a = document.activeElement;
+            if (a && this.$refs.dlg.contains(a)) { a.blur() }
+        },
+        slash(e) {
+            if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) { return }
+            const t = e.target, tag = (t && t.tagName) || '';
+            if (t && t.closest && t.closest('dialog:not([open])')) { e.preventDefault(); this.show(); return }
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) { return }
+            e.preventDefault(); this.show()
+        },
+        first() {
+            this.$nextTick(() => {
+                // A page the box already offers under Recent is not offered twice.
+                const seen = new Set(this.q === '' ? this.recent.map(r => r.href) : []);
+                this.$refs.dlg.querySelectorAll('#palette-results [role=option]').forEach(o => { o.hidden = seen.has(o.dataset.href) });
+                this.select(this.options().length ? 0 : -1)
+            })
+        },
+        select(i) {
+            const opts = this.options();
+            opts.forEach(o => o.removeAttribute('aria-selected'));
+            this.active = i;
+            const o = opts[i];
+            this.activeIdVal = o ? o.id : '';
+            if (o) { o.setAttribute('aria-selected', 'true'); o.scrollIntoView({ block: 'nearest' }) }
+        },
+        move(d) {
+            const n = this.options().length;
+            if (!n) { return }
+            this.select((this.active + d + n) % n)
+        },
+        hover(e) { const o = e.target.closest('[role=option]'); if (o) { this.select(this.options().indexOf(o)) } },
+        remember(r) {
+            try {
+                const list = [r, ...this.recent.filter(x => x.href !== r.href)].slice(0, 5);
+                localStorage.setItem('paletteRecent', JSON.stringify(list))
+            } catch (e) {}
+        },
+        choose() {
+            const o = this.options()[this.active];
+            if (!o) { return }
+            this.remember({ label: o.dataset.label || o.textContent.trim().split('\n')[0].trim(), href: o.dataset.href });
+            window.location.href = o.dataset.href
+        } }`
+}

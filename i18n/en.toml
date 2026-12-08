@@ -27,13 +27,25 @@ my_profile = "My profile"
 sign_out = "Sign out"
 
 [kit.common]
+no_results = "No results"
+nothing_matches = "Nothing matches"
+clear_filters = "Clear filters"
+more = "More"
+fields_attention_one = "1 field needs attention"
+fields_attention = "%s fields need attention"
+saving = "Saving…"
+saved = "Saved"
 density = "Density"
+density_comfortable = "Comfortable"
+density_compact = "Compact"
 language = "Language"
 no_results_help = "Try changing the filters."
 not_recorded = "Not recorded"
 optional = "Optional"
 
 [kit.error]
+expired = "This page has expired"
+expired_help = "Reload the page and try again. Nothing was changed."
 validation = "Some details aren't right — please check them"
 busy = "Too many documents are printing right now"
 busy_help = "Nothing is wrong with this document. Wait a moment and print it again."
@@ -55,3 +67,13 @@ showing = "Showing %s–%s of %s"
 
 [kit.app]
 tagline = "Institution management"
+
+[kit.palette]
+search = "Search…"
+placeholder = "Search students, pages, actions"
+recent = "Recent"
+pages = "Pages"
+actions = "Actions"
+students = "Students"
+none = "Nothing matches"
+none_hint = "Try a roll number or a phone number."

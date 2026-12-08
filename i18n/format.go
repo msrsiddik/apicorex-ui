@@ -3,6 +3,7 @@ package i18n
 import (
 	"context"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/msrsiddik/apicorex-ui/bn"
@@ -50,12 +51,24 @@ func Digits(ctx context.Context, s string) string {
 // property of the region, not the script.
 func Money(ctx context.Context, poisha int64) string {
 	formatted := bn.Taka(poisha)
-	if FromContext(ctx).IsBangla() {
-		return formatted
+	if !FromContext(ctx).IsBangla() {
+		// bn.Taka renders Bangla numerals; map them back for the English locale
+		// rather than duplicating the grouping logic.
+		formatted = latinDigits(formatted)
 	}
-	// bn.Taka renders Bangla numerals; map them back for the English locale
-	// rather than duplicating the grouping logic.
-	return latinDigits(formatted)
+	return glueTakaSign(formatted)
+}
+
+// glueTakaSign joins the taka sign to its digits with a no-break space.
+//
+// With an ordinary space a narrow cell or a wrapped sentence could break after
+// the sign and leave "৳" at the end of one line with the figure on the next,
+// which reads as a different, smaller number. This is the on-screen formatter;
+// the PDF formatters (bn.Taka itself, pdf.Taka) keep the ordinary space, since
+// a printed line is laid out by hand and a space that is not U+0020 is one more
+// thing a PDF font has to carry.
+func glueTakaSign(s string) string {
+	return strings.Replace(s, "৳ ", "৳\u00a0", 1)
 }
 
 // MoneyInWords writes an amount out in words for the line a printed voucher,

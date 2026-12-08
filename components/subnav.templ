@@ -1,0 +1,191 @@
+package components
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/msrsiddik/apicorex-ui/i18n"
+)
+
+// SubNavItem is one tab of a section's sub-navigation.
+type SubNavItem struct {
+	Label  string // already translated
+	Href   string
+	Active bool
+}
+
+// SubNav is the tab bar under a page title for an area made of sibling pages
+// (Fees: Invoices, Payments, Waivers, …), in place of a row of buttons above
+// the list. The active tab is underlined in the primary colour; the bar scrolls
+// sideways on a phone rather than wrapping, and a tab the reader may not open
+// is simply not in the list the caller builds.
+templ SubNav(label string, items []SubNavItem) {
+	<nav aria-label={ label } class="-mt-2 mb-5 overflow-x-auto border-b border-base-300 [scrollbar-width:none] print:hidden">
+		<ul class="flex min-w-max gap-1">
+			for _, it := range items {
+				<li>
+					<a
+						href={ templ.SafeURL(it.Href) }
+						class={ "-mb-px inline-flex min-h-11 items-center whitespace-nowrap border-b-2 px-3 py-2.5 text-sm transition-colors",
+							templ.KV("border-primary font-medium text-primary", it.Active),
+							templ.KV("border-transparent text-base-content/70 hover:border-base-300 hover:text-base-content", !it.Active) }
+						if it.Active {
+							aria-current="page"
+						}
+					>
+						{ it.Label }
+					</a>
+				</li>
+			}
+		</ul>
+	</nav>
+}
+
+// ActionMenu is the "more" menu beside a page's one primary action: the actions
+// a page has but that are not the point of it (charge late fees, export). It
+// behaves like the user menu: opening moves focus to the first item, Escape
+// closes it and returns focus to the button, a click outside closes it. The
+// caller supplies the items as links or buttons, each given class "ActionMenuItem"
+// styling by the wrapper.
+templ ActionMenu(label string, items templ.Component) {
+	<div
+		class="dropdown dropdown-end"
+		x-data="{ open: false }"
+		@keydown.escape.window="if (open) { open = false; $refs.trigger.focus() }"
+	>
+		<button
+			type="button"
+			class="btn btn-outline btn-sm gap-1.5"
+			x-ref="trigger"
+			aria-haspopup="menu"
+			aria-label={ label }
+			title={ label }
+			:aria-expanded="open"
+			@click="open = !open; if (open) { $nextTick(() => { const f = $refs.panel.querySelector('a, button'); if (f) { f.focus() } }) }"
+		>
+			@Icon("ellipsis", "size-4")
+			<span class="max-sm:hidden">{ label }</span>
+		</button>
+		<div
+			x-ref="panel"
+			x-show="open"
+			x-transition
+			x-cloak
+			@click.outside="open = false"
+			class="dropdown-content z-50 mt-1 flex min-w-56 flex-col gap-0.5 rounded-lg border border-base-300 bg-base-100 p-2 shadow-lg [&_a]:flex [&_a]:w-full [&_a]:items-center [&_a]:gap-2 [&_a]:rounded [&_a]:px-3 [&_a]:py-2 [&_a]:text-start [&_a]:text-sm [&_a:hover]:bg-base-200 [&_button]:w-full [&_button]:justify-start [&_button]:text-start"
+		>
+			@items
+		</div>
+	</div>
+}
+
+// FormCard is one section of a long form: a heading over its fields, in a card
+// of its own, one column on a phone and two from lg. A long form is easier to
+// work through in labelled groups, and the cards are where an eye returns when
+// somebody comes back to a half-finished form.
+templ FormCard(heading string, fields templ.Component) {
+	<section class="rounded-lg border border-base-300 bg-base-100 p-5">
+		<h2 class="mb-4 text-sm font-semibold text-base-content/70">{ heading }</h2>
+		<div class="grid gap-4 lg:grid-cols-2">
+			@fields
+		</div>
+	</section>
+}
+
+// FormErrorItem is one problem in the summary above a form.
+type FormErrorItem struct {
+	Field   string // the control's id, which fieldID makes equal to its name
+	Label   string // already translated
+	Message string // already translated
+}
+
+// FormErrorSummary heads a form that came back with errors: how many fields need
+// attention, with a link to each, and on load the page scrolls to and focuses the
+// first invalid field. The messages stay inline beside the fields too, and the
+// values the person typed are still in them. Renders nothing when there is
+// nothing wrong.
+templ FormErrorSummary(items []FormErrorItem) {
+	if len(items) > 0 {
+		<div
+			class="mb-5 rounded-lg border border-error/30 bg-error/5 p-4 text-sm text-error"
+			role="alert"
+			x-data
+			x-init="$nextTick(() => { const f = document.querySelector('[aria-invalid=true]'); if (f) { f.scrollIntoView({ block: 'center' }); f.focus({ preventScroll: true }) } })"
+		>
+			<p class="flex items-center gap-2 font-medium">
+				@Icon("alert-circle", "size-4 shrink-0")
+				{ fieldsAttention(ctx, len(items)) }
+			</p>
+			<ul class="mt-2 list-inside list-disc space-y-0.5 ps-1">
+				for _, it := range items {
+					<li>
+						<a href={ templ.SafeURL("#" + it.Field) } class="underline underline-offset-2" @click.prevent={ "(() => { const f = document.getElementById(" + jsQuote(it.Field) + "); if (f) { f.scrollIntoView({ block: 'center' }); f.focus({ preventScroll: true }) } })()" }>{ it.Label }</a>: { it.Message }
+					</li>
+				}
+			</ul>
+		</div>
+	}
+}
+
+func fieldsAttention(ctx context.Context, n int) string {
+	if n == 1 {
+		return i18n.T(ctx, "kit.common.fields_attention_one")
+	}
+	return i18n.T(ctx, "kit.common.fields_attention", i18n.N(ctx, n))
+}
+
+// StickyActions is the save/cancel bar of a long form: stuck to the bottom of
+// the screen so Save is never scrolled away, Cancel (quiet) on the left, Save
+// (filled) on the right. Once the form is submitted the button disables and
+// says "Saving…", so a double click cannot post twice; a page restored from the
+// browser's back-forward cache is reset.
+templ StickyActions(saveLabel, cancelHref string) {
+	@StickyActionsSaved(saveLabel, cancelHref, false)
+}
+
+// StickyActionsSaved is StickyActions for a form that saves in place and comes
+// back to the same page: with saved set, a quiet "Saved" with a tick sits beside
+// the button for four seconds, so the outcome does not rest on a toast that may
+// have been missed. It is a status region, so it is announced too.
+templ StickyActionsSaved(saveLabel, cancelHref string, saved bool) {
+	<div
+		class="sticky bottom-3 z-30 mt-2 flex items-center justify-between gap-3 rounded-lg border border-base-300 bg-base-100/95 px-4 py-3 shadow-[var(--shadow-raised)] backdrop-blur"
+		x-data="{ saving: false }"
+		x-init="$el.closest('form').addEventListener('submit', () => { saving = true })"
+		@pageshow.window="saving = false"
+	>
+		<a href={ templ.SafeURL(cancelHref) } class="btn btn-ghost btn-sm max-sm:min-h-11">
+			{ i18n.T(ctx, "kit.action.cancel") }
+		</a>
+		<div class="flex items-center gap-3">
+			if saved {
+				<span
+					role="status"
+					class="flex items-center gap-1 text-sm font-medium text-success"
+					x-data="{ shown: true }"
+					x-init="setTimeout(() => shown = false, 4000)"
+					x-show="shown"
+					x-transition.opacity
+				>
+					@Icon("check", "size-4")
+					{ i18n.T(ctx, "kit.common.saved") }
+				</span>
+			}
+		<button type="submit" class="btn btn-primary gap-1.5 max-sm:min-h-11" :disabled="saving">
+			<span x-show="saving" x-cloak class="loading loading-spinner loading-xs"></span>
+			<span x-show="!saving">@Icon("save", "size-4")</span>
+			<span x-show="!saving">{ saveLabel }</span>
+			<span x-show="saving" x-cloak>{ i18n.T(ctx, "kit.common.saving") }</span>
+		</button>
+		</div>
+	</div>
+}
+
+// jsQuote writes a string as a JavaScript string literal.
+func jsQuote(s string) string {
+	b, err := json.Marshal(s)
+	if err != nil {
+		return `""`
+	}
+	return string(b)
+}

@@ -8,6 +8,8 @@ package components
 
 import (
 	"context"
+	"encoding/json"
+	"strconv"
 
 	"github.com/msrsiddik/apicorex-ui/i18n"
 )
@@ -47,6 +49,10 @@ type Page struct {
 	// silently keeping the old — see routes.go's assetVersion for why this
 	// matters given those URLs are served with a one-year immutable cache.
 	AssetVersion string
+
+	// SearchHref turns the command palette on: a route that answers GET ?q=… with
+	// the options to show (see CommandPalette). Empty draws no search button.
+	SearchHref string
 
 	// Toast is a transient outcome message shown once on page load, then
 	// auto-dismissed — "saved", "deleted", "still in use". Already translated.
@@ -98,6 +104,9 @@ type NavItem struct {
 // order the caller passed, never re-sorted: which product comes first is
 // decided upstream, where the whole suite is visible.
 type navSection struct {
+	// Key is the group's own name (the first item's Group), what the collapsed
+	// state is remembered under. Empty when the menu has one unlabelled section.
+	Key   string
 	Label string
 	Items []NavItem
 }
@@ -120,7 +129,7 @@ func navSections(items []NavItem) []navSection {
 	prev := ""
 	for i, it := range items {
 		if i == 0 || it.Group != prev {
-			out = append(out, navSection{Label: it.GroupLabel})
+			out = append(out, navSection{Key: it.Group, Label: it.GroupLabel})
 			prev = it.Group
 		}
 		out[len(out)-1].Items = append(out[len(out)-1].Items, it)
@@ -157,7 +166,13 @@ templ Shell(p Page, body templ.Component) {
 			<!-- navOpen is shared by the header's hamburger button and the sidebar
 			     it opens — below lg the sidebar is an off-canvas drawer, not a
 			     permanent column, so something has to hold whether it's out. -->
-			<div class="flex" x-data="{ navOpen: false }">
+			<!-- Escape closes the drawer and hands focus back to the button that opened
+			     it; the menus below do the same for themselves. -->
+			<div
+				class="flex"
+				x-data="{ navOpen: false }"
+				@keydown.escape.window="if (navOpen) { navOpen = false; $nextTick(() => $refs.navToggle && $refs.navToggle.focus()) }"
+			>
 				@sidebar(p)
 				<div class="flex min-h-screen min-w-0 flex-1 flex-col">
 					@header(p)
@@ -167,6 +182,10 @@ templ Shell(p Page, body templ.Component) {
 				</div>
 			</div>
 			@toastHost(p)
+			if p.SearchHref != "" {
+				@CommandPalette(p.SearchHref)
+			}
+			@pageBehaviour()
 		</body>
 	</html>
 }
@@ -202,7 +221,7 @@ templ sidebar(p Page) {
 	     before Alpine hydrates, rather than flashing open first. -->
 	<aside
 		:class="navOpen ? 'translate-x-0' : '-translate-x-full'"
-		class="fixed inset-y-0 left-0 z-50 flex h-screen w-60 shrink-0 -translate-x-full flex-col border-r border-base-300 bg-base-100 transition-transform duration-200 ease-out lg:sticky lg:top-0 lg:z-auto lg:translate-x-0 lg:transition-none"
+		class="fixed inset-y-0 left-0 z-50 flex h-screen w-60 shrink-0 -translate-x-full flex-col border-r border-base-300 bg-base-100 transition-transform duration-200 ease-out lg:sticky lg:top-0 lg:z-auto lg:translate-x-0 lg:transition-none print:hidden"
 	>
 		<div class="flex h-16 items-center justify-between gap-2 border-b border-base-300 px-5">
 			<span class="text-lg font-bold text-primary">{ p.AppNameOr(ctx) }</span>
@@ -210,38 +229,128 @@ templ sidebar(p Page) {
 				type="button"
 				class="btn btn-ghost btn-sm btn-square lg:hidden"
 				aria-label={ i18n.T(ctx, "kit.nav.close_menu") }
-				@click="navOpen = false"
+				x-ref="navClose"
+				@click="navOpen = false; $nextTick(() => $refs.navToggle && $refs.navToggle.focus())"
 			>
 				@Icon("x", "size-4")
 			</button>
 		</div>
-		<nav class="flex flex-col overflow-y-auto p-3" aria-label={ i18n.T(ctx, "kit.nav.dashboard") }>
+		<!-- The fade says "there is more below". A sidebar of seventeen entries is
+		     taller than a laptop screen, and without a cue the last group (the
+		     ledger's, in the suite) is simply not known to exist. It shows only
+		     while something is out of view. -->
+		<div
+			class="relative min-h-0 flex-1"
+			x-data="{ more: false, check() { const e = this.$refs.nav; this.more = e.scrollHeight - e.scrollTop - e.clientHeight > 4 } }"
+			@nav-resized.window="$nextTick(() => check())"
+			x-init="$nextTick(() => { const a = $refs.nav.querySelector('[aria-current=page]'); if (a) { a.scrollIntoView({ block: 'center' }) } check() })"
+			@resize.window="check()"
+		>
+		<nav
+			x-ref="nav"
+			@scroll.passive="check()"
+			class="flex h-full flex-col overflow-y-auto p-3 [scrollbar-width:thin]"
+			aria-label={ i18n.T(ctx, "kit.nav.dashboard") }
+		>
 			for i, section := range navSections(p.Nav) {
-				<div class={ "flex flex-col gap-0.5", templ.KV("mt-4", i > 0) }>
-					if section.Label != "" {
-						<div class="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-base-content/45">
-							{ section.Label }
-						</div>
-					}
-					for _, item := range section.Items {
-						@navLink(item, item.Key == p.Active)
-					}
-				</div>
+				if section.Label != "" {
+					@navGroup(section, p.Active, i > 0)
+				} else {
+					<div class="flex flex-col gap-0.5">
+						for _, item := range section.Items {
+							@navLink(item, item.Key == p.Active)
+						}
+					</div>
+				}
 			}
 		</nav>
+		<div
+			x-show="more"
+			x-cloak
+			class="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-linear-to-t from-base-100 to-transparent"
+			aria-hidden="true"
+		></div>
+		</div>
 	</aside>
+}
+
+// navGroup is one labelled section of a merged menu that can be folded away.
+//
+// The heading is a real button: a suite of two products is two long lists, and
+// the school's seventeen entries push the ledger's off the screen. Folded state
+// is remembered per group in localStorage, so it is the same on the next page and
+// the next visit. A group holding the page being looked at opens regardless, so
+// the active entry is never hidden. Before Alpine runs everything is open, which
+// is the safe way to be wrong.
+templ navGroup(section navSection, active string, spaced bool) {
+	<div
+		class={ "flex flex-col gap-0.5", templ.KV("mt-3", spaced) }
+		x-data={ navGroupState(section, active) }
+	>
+		<button
+			type="button"
+			class="flex w-full items-center justify-between gap-2 rounded px-3 pb-1 pt-1 text-start text-xs font-semibold uppercase tracking-wide text-base-content/70 hover:text-base-content max-lg:min-h-11"
+			:aria-expanded="open"
+			aria-controls={ "nav-group-" + section.Key }
+			@click="toggle()"
+		>
+			<span class="truncate">{ section.Label }</span>
+			<span class="shrink-0 transition-transform" :class="open ? '' : '-rotate-90'">
+				@Icon("chevron-down", "size-3.5")
+			</span>
+		</button>
+		<!-- A folded group still shows the entry for the page being looked at, so
+		     the menu always says where you are. -->
+		<div id={ "nav-group-" + section.Key } class="flex flex-col gap-0.5">
+			for _, item := range section.Items {
+				if item.Key == active {
+					@navLink(item, true)
+				} else {
+					<div x-show="open">
+						@navLink(item, false)
+					</div>
+				}
+			}
+		</div>
+	</div>
+}
+
+// navGroupState is the Alpine state for one group. Built with encoding/json so
+// a group key with a quote in it cannot break the attribute.
+func navGroupState(section navSection, active string) string {
+	has := false
+	for _, it := range section.Items {
+		if it.Key == active {
+			has = true
+		}
+	}
+	key, _ := json.Marshal(section.Key)
+	return `{ open: true, key: ` + string(key) + `, has: ` + strconv.FormatBool(has) + `,
+		saved() { try { return JSON.parse(localStorage.getItem('navGroups') || '{}') } catch (e) { return {} } },
+		init() { if (!this.has && this.saved()[this.key] === false) { this.open = false } },
+		toggle() {
+			this.open = !this.open;
+			try { const s = this.saved(); s[this.key] = this.open; localStorage.setItem('navGroups', JSON.stringify(s)) } catch (e) {}
+			this.$dispatch('nav-resized');
+		} }`
 }
 
 templ navLink(item NavItem, active bool) {
 	<a
 		href={ templ.SafeURL(item.Href) }
-		class={ "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
-			templ.KV("bg-primary text-primary-content font-medium", active),
+		class={ "relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors max-lg:min-h-11",
+			templ.KV("bg-primary/10 font-medium text-primary", active),
 			templ.KV("text-base-content/75 hover:bg-base-200 hover:text-base-content", !active) }
 		if active {
 			aria-current="page"
 		}
 	>
+		if active {
+			<!-- The start-edge bar. A logical offset (start-0), so it sits on the
+			     leading edge in a right-to-left layout too. It is also the second
+			     cue beside the tint: the tint alone is faint on a dim screen. -->
+			<span class="absolute inset-y-1.5 start-0 w-[3px] rounded-full bg-primary" aria-hidden="true"></span>
+		}
 		@Icon(item.Icon, "size-4 shrink-0")
 		<span class="truncate">{ item.Label }</span>
 	</a>
@@ -257,7 +366,9 @@ templ header(p Page) {
 				type="button"
 				class="btn btn-ghost btn-sm btn-square shrink-0 lg:hidden print:hidden"
 				aria-label={ i18n.T(ctx, "kit.nav.open_menu") }
-				@click="navOpen = true"
+				x-ref="navToggle"
+				:aria-expanded="navOpen"
+				@click="navOpen = true; $nextTick(() => $refs.navClose && $refs.navClose.focus())"
 			>
 				@Icon("menu", "size-4")
 			</button>
@@ -271,8 +382,9 @@ templ header(p Page) {
 			</div>
 		</div>
 		<div class="flex items-center gap-2 print:hidden">
-			@LanguageToggle(p.BasePath, p.Locale)
-			@DensityToggle(p.BasePath, p.Density)
+			if p.SearchHref != "" {
+				@SearchButton()
+			}
 			@userMenu(p)
 		</div>
 	</header>
@@ -286,11 +398,17 @@ templ header(p Page) {
 // needs the same full-navigation POST the logout button already uses in
 // userMenu, not an HTMX swap of just the header.
 templ branchSwitcher(p Page) {
-	<div class="dropdown" x-data="{ open: false }">
+	<div
+		class="dropdown"
+		x-data="{ open: false }"
+		@keydown.escape.window="if (open) { open = false; $refs.trigger.focus() }"
+	>
 		<button
 			type="button"
 			class="-ml-1 flex items-center gap-1 truncate rounded px-1 text-xs text-base-content/60 hover:text-base-content"
-			@click="open = !open"
+			x-ref="trigger"
+			aria-haspopup="menu"
+			@click="open = !open; if (open) { $nextTick(() => { const f = $refs.panel.querySelector('button:not([disabled])'); if (f) { f.focus() } }) }"
 			:aria-expanded="open"
 		>
 			<span class="truncate">{ p.User.BranchName }</span>
@@ -299,6 +417,7 @@ templ branchSwitcher(p Page) {
 		<div
 			x-show="open"
 			x-transition
+			x-ref="panel"
 			@click.outside="open = false"
 			x-cloak
 			class="dropdown-content z-50 mt-1 w-56 rounded-lg border border-base-300 bg-base-100 p-2 shadow-lg"
@@ -355,11 +474,12 @@ templ LanguageToggle(basePath string, current i18n.Locale) {
 	</div>
 }
 
-// DensityToggle trades whitespace for rows on screen.
+// DensityToggle trades whitespace for rows on screen. It names the current
+// state beside the icon, so the icon is not the only cue to what it will do.
 templ DensityToggle(basePath, current string) {
 	<button
 		type="button"
-		class="btn btn-ghost btn-xs"
+		class="btn btn-ghost btn-xs gap-1.5"
 		title={ i18n.T(ctx, "kit.common.density") }
 		hx-post={ basePath + "/preferences/density" }
 		hx-target="body"
@@ -367,18 +487,28 @@ templ DensityToggle(basePath, current string) {
 	>
 		if current == "compact" {
 			@Icon("rows-3", "size-4")
+			{ i18n.T(ctx, "kit.common.density_compact") }
 		} else {
 			@Icon("rows-2", "size-4")
+			{ i18n.T(ctx, "kit.common.density_comfortable") }
 		}
 	</button>
 }
 
 templ userMenu(p Page) {
-	<div class="dropdown dropdown-end" x-data="{ open: false }">
+	<!-- Escape closes it and returns focus to the button; opening it moves focus
+	     to its first item, so the keyboard lands inside what it just opened. -->
+	<div
+		class="dropdown dropdown-end"
+		x-data="{ open: false }"
+		@keydown.escape.window="if (open) { open = false; $refs.trigger.focus() }"
+	>
 		<button
 			type="button"
 			class="btn btn-ghost btn-sm gap-2"
-			@click="open = !open"
+			x-ref="trigger"
+			aria-haspopup="menu"
+			@click="open = !open; if (open) { $nextTick(() => { const f = $refs.panel.querySelector('a, button'); if (f) { f.focus() } }) }"
 			:aria-expanded="open"
 		>
 			<span class="hidden text-sm sm:inline">{ p.User.Name }</span>
@@ -387,9 +517,10 @@ templ userMenu(p Page) {
 		<div
 			x-show="open"
 			x-transition
+			x-ref="panel"
 			@click.outside="open = false"
 			x-cloak
-			class="dropdown-content z-50 mt-1 w-56 rounded-lg border border-base-300 bg-base-100 p-2 shadow-lg"
+			class="dropdown-content z-50 mt-1 w-64 rounded-lg border border-base-300 bg-base-100 p-2 shadow-lg"
 		>
 			<div class="border-b border-base-300 px-3 py-2">
 				<div class="truncate text-sm font-medium">{ p.User.Name }</div>
@@ -402,9 +533,28 @@ templ userMenu(p Page) {
 				@Icon("user", "size-4")
 				{ i18n.T(ctx, "kit.auth.my_profile") }
 			</a>
-			<form method="post" action={ templ.SafeURL(p.LogoutHrefOr()) }>
+			<!-- Preferences, set once and left: language and density used to sit in
+			     the header on every page. The language switch is still one click —
+			     the menu is open, the button is in it. -->
+			<div class="mt-1 border-t border-base-300 pt-1">
+				<div class="flex items-center justify-between gap-3 px-3 py-1.5">
+					<span class="flex items-center gap-2 text-sm text-base-content/75">
+						@Icon("languages", "size-4")
+						{ i18n.T(ctx, "kit.common.language") }
+					</span>
+					@LanguageToggle(p.BasePath, p.Locale)
+				</div>
+				<div class="flex items-center justify-between gap-3 px-3 py-1.5">
+					<span class="flex items-center gap-2 text-sm text-base-content/75">
+						@Icon("rows-3", "size-4")
+						{ i18n.T(ctx, "kit.common.density") }
+					</span>
+					@DensityToggle(p.BasePath, p.Density)
+				</div>
+			</div>
+			<form method="post" action={ templ.SafeURL(p.LogoutHrefOr()) } class="mt-1 border-t border-base-300 pt-1">
 				<input type="hidden" name="_csrf" value={ p.CSRF }/>
-				<button type="submit" class="mt-1 flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-base-200">
+				<button type="submit" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-base-200">
 					@Icon("log-out", "size-4")
 					{ i18n.T(ctx, "kit.auth.sign_out") }
 				</button>
@@ -458,4 +608,69 @@ func (p Page) LogoutHrefOr() string {
 		return p.LogoutHref
 	}
 	return p.BasePath + "/logout"
+}
+
+// pageBehaviour is the two small behaviours every page has, written once:
+//
+//   - a list that is being replaced shows skeleton rows in the shape of the table
+//     (class "is-loading-list", styled in theme.css) in place of the old rows
+//     dimmed to half, and drops them again when the request ends;
+//   - a form cannot be submitted twice: the moment it is posted its submit
+//     buttons disable, for a plain form and for an htmx request alike, and come
+//     back if the page is restored from the browser's cache, if the request
+//     fails, or after ten seconds (a POST that answers with a download leaves the
+//     page where it was). A form that opens in another tab, or that something
+//     else already refused, is left alone.
+// PageBehaviour is pageBehaviour for a product whose pages are not framed by
+// Shell (the guardian portal has a shell of its own).
+templ PageBehaviour() {
+	@pageBehaviour()
+}
+
+templ pageBehaviour() {
+	<script>
+	(function () {
+		var SUBMITS = '[type=submit], button:not([type])';
+		function buttonsOf(form) {
+			var list = Array.prototype.slice.call(form.querySelectorAll(SUBMITS));
+			if (form.id) { list = list.concat(Array.prototype.slice.call(document.querySelectorAll('[form="' + form.id + '"]'))) }
+			return list;
+		}
+		function lock(form) {
+			var held = buttonsOf(form).filter(function (b) { return !b.disabled });
+			held.forEach(function (b) { b.disabled = true; b.dataset.guarded = '1' });
+			var undo = function () { held.forEach(function (b) { b.disabled = false; delete b.dataset.guarded }); delete form.dataset.submitting };
+			setTimeout(undo, 10000);
+			return undo;
+		}
+		document.addEventListener('submit', function (e) {
+			var f = e.target;
+			if (!f || f.tagName !== 'FORM' || e.defaultPrevented) { return }
+			if ((f.method || '').toLowerCase() !== 'post' || (f.target && f.target !== '_self') || f.hasAttribute('hx-post')) { return }
+			if (f.dataset.submitting) { e.preventDefault(); return }
+			f.dataset.submitting = '1';
+			setTimeout(function () { lock(f) }, 0);
+		});
+		window.addEventListener('pageshow', function (e) {
+			if (!e.persisted) { return }
+			document.querySelectorAll('[data-guarded]').forEach(function (b) { b.disabled = false; delete b.dataset.guarded });
+			document.querySelectorAll('form[data-submitting]').forEach(function (f) { delete f.dataset.submitting });
+		});
+		var undos = new WeakMap();
+		document.body.addEventListener('htmx:beforeRequest', function (e) {
+			var el = e.detail.elt, t = e.detail.target;
+			var form = el && (el.tagName === 'FORM' ? el : el.closest && el.closest('form'));
+			if (form && (el.hasAttribute('hx-post') || el.hasAttribute('hx-put') || el.hasAttribute('hx-delete') || form.hasAttribute('hx-post'))) { undos.set(el, lock(form)) }
+			if (t && t.querySelector && t.querySelector('table.table') && !(el && el.hasAttribute('hx-post'))) { t.classList.add('is-loading-list') }
+		});
+		function done(e) {
+			var el = e.detail.elt, t = e.detail.target;
+			if (undos.has(el)) { undos.get(el)(); undos.delete(el) }
+			if (t && t.classList) { t.classList.remove('is-loading-list') }
+		}
+		document.body.addEventListener('htmx:afterRequest', done);
+		document.body.addEventListener('htmx:sendError', done);
+		document.body.addEventListener('htmx:responseError', done);
+	})();
+	</script>
 }

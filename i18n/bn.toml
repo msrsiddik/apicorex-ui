@@ -27,13 +27,25 @@ my_profile = "আমার প্রোফাইল"
 sign_out = "লগ আউট"
 
 [kit.common]
+no_results = "কোনো ফলাফল নেই"
+nothing_matches = "কিছুই মেলেনি:"
+clear_filters = "ফিল্টার মুছুন"
+more = "আরও"
+fields_attention_one = "১টি ঘরে মনোযোগ দরকার"
+fields_attention = "%s টি ঘরে মনোযোগ দরকার"
+saving = "সংরক্ষণ হচ্ছে…"
+saved = "সংরক্ষিত হয়েছে"
 density = "ঘনত্ব"
+density_comfortable = "স্বচ্ছন্দ"
+density_compact = "ঘন"
 language = "ভাষা"
 no_results_help = "ফিল্টার পরিবর্তন করে আবার চেষ্টা করুন"
 not_recorded = "উল্লেখ নেই"
 optional = "ঐচ্ছিক"
 
 [kit.error]
+expired = "পাতাটির মেয়াদ শেষ"
+expired_help = "পাতাটি আবার খুলে চেষ্টা করুন। কিছুই বদলায়নি।"
 validation = "কিছু তথ্য সঠিক নয়, দেখে নিন"
 busy = "এই মুহূর্তে অনেকগুলো নথি প্রিন্ট হচ্ছে"
 busy_help = "নথিতে কোনো সমস্যা নেই। একটু পরে আবার প্রিন্ট করুন।"
@@ -55,3 +67,13 @@ showing = "%s–%s দেখানো হচ্ছে, মোট %s"
 
 [kit.app]
 tagline = "শিক্ষা প্রতিষ্ঠান ব্যবস্থাপনা"
+
+[kit.palette]
+search = "খুঁজুন…"
+placeholder = "শিক্ষার্থী, পাতা বা কাজ খুঁজুন"
+recent = "সাম্প্রতিক"
+pages = "পাতা"
+actions = "কাজ"
+students = "শিক্ষার্থী"
+none = "কিছুই মেলেনি"
+none_hint = "রোল নম্বর বা ফোন নম্বর দিয়ে চেষ্টা করুন।"

@@ -17,8 +17,14 @@ import (
 	"net/http"
 )
 
-//go:embed js
+//go:embed js fonts
 var files embed.FS
+
+// fonts/ carries the two faces the suite is set in: Inter for Latin letters and
+// digits, and the Bangla face for the Bengali block, the same one the PDFs
+// embed. Every product declares its own @font-face (the URL depends on where it
+// is mounted) but they all point at these files, so the 430 KB is stored once in
+// the kit instead of once per product.
 
 // FS is the kit's browser assets, rooted so paths read as "js/htmx.min.js".
 func FS() fs.FS { return files }
