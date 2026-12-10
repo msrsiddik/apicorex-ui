@@ -508,6 +508,7 @@ templ userMenu(p Page) {
 			class="btn btn-ghost btn-sm gap-2"
 			x-ref="trigger"
 			aria-haspopup="menu"
+			aria-label={ i18n.T(ctx, "kit.auth.user_menu") }
 			@click="open = !open; if (open) { $nextTick(() => { const f = $refs.panel.querySelector('a, button'); if (f) { f.focus() } }) }"
 			:aria-expanded="open"
 		>

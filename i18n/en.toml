@@ -23,6 +23,7 @@ login_title = "Sign in"
 password = "Password"
 sign_in = "Sign in"
 sign_in_google = "Sign in with Google"
+user_menu = "Account menu"
 my_profile = "My profile"
 sign_out = "Sign out"
 
