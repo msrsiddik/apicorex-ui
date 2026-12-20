@@ -336,7 +336,7 @@ type ConfirmProps struct {
 // (valid outside the form's own subtree, which matters here because the
 // dialog is not nested inside the form it submits).
 templ ConfirmSubmit(p ConfirmProps) {
-	<button type="button" class={ p.TriggerClass } onclick="this.nextElementSibling.showModal()">
+	<button type="button" class={ p.TriggerClass } data-dialog-open-next>
 		{ p.TriggerLabel }
 	</button>
 	<dialog class="modal">
@@ -344,7 +344,7 @@ templ ConfirmSubmit(p ConfirmProps) {
 			<h3 class="text-lg font-bold">{ p.Title }</h3>
 			<p class="py-4">{ p.Message }</p>
 			<div class="modal-action">
-				<button type="button" class="btn" onclick="this.closest('dialog').close()">
+				<button type="button" class="btn" data-dialog-close>
 					{ i18n.T(ctx, "kit.action.cancel") }
 				</button>
 				<button form={ p.FormID } type="submit" class={ p.ConfirmClass }>

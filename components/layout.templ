@@ -150,8 +150,8 @@ templ Shell(p Page, body templ.Component) {
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<title>{ p.Title } · { p.AppNameOr(ctx) }</title>
 			<link rel="stylesheet" href={ p.BasePath + "/static/css/app.build.css?v=" + p.AssetVersion }/>
-			<script src={ p.BasePath + "/static/js/htmx.min.js?v=" + p.AssetVersion } defer></script>
-			<script src={ p.BasePath + "/static/js/alpine.min.js?v=" + p.AssetVersion } defer></script>
+			<script nonce={ templ.GetNonce(ctx) } src={ p.BasePath + "/static/js/htmx.min.js?v=" + p.AssetVersion } defer></script>
+			<script nonce={ templ.GetNonce(ctx) } src={ p.BasePath + "/static/js/alpine.min.js?v=" + p.AssetVersion } defer></script>
 		</head>
 		<!-- hx-headers puts the CSRF token on every non-GET request, so a form
 		     that forgets it fails closed rather than silently working.
@@ -629,8 +629,49 @@ templ PageBehaviour() {
 }
 
 templ pageBehaviour() {
-	<script>
+	<script nonce={ templ.GetNonce(ctx) }>
 	(function () {
+		// The small behaviours pages used to write as inline onclick= and
+		// onchange=, which a Content-Security-Policy refuses. Delegated, so
+		// content htmx swaps in works too:
+		//   [data-dialog-open-next]  opens the <dialog> right after it
+		//   [data-dialog-open="id"]  opens <dialog id="id">
+		//   [data-dialog-close]      closes the <dialog> it sits in
+		//   [data-print]             prints the page
+		//   [data-autosubmit]        submits its form when it changes
+		//   [data-prompt="question"][data-prompt-field="name"]
+		//                            on a submit button: asks, puts the answer
+		//                            in the form's field, and stops on no answer
+		document.addEventListener('click', function (e) {
+			var p = e.target && e.target.closest ? e.target.closest('[data-prompt][data-prompt-field]') : null;
+			if (!p) { return }
+			var answer = window.prompt(p.getAttribute('data-prompt'));
+			var field = p.form && p.form.elements[p.getAttribute('data-prompt-field')];
+			if (!answer || !field) { e.preventDefault(); e.stopImmediatePropagation(); return }
+			field.value = answer;
+		}, true);
+		document.addEventListener('click', function (e) {
+			var t = e.target && e.target.closest ? e.target.closest('[data-dialog-open-next],[data-dialog-open],[data-dialog-close],[data-print]') : null;
+			if (!t) { return }
+			var d = null;
+			if (t.hasAttribute('data-dialog-open-next')) {
+				d = t.nextElementSibling;
+			} else if (t.hasAttribute('data-dialog-open')) {
+				d = document.getElementById(t.getAttribute('data-dialog-open'));
+			} else if (t.hasAttribute('data-dialog-close')) {
+				var c = t.closest('dialog');
+				if (c) { c.close() }
+				return;
+			} else {
+				window.print();
+				return;
+			}
+			if (d && d.showModal) { d.showModal() }
+		});
+		document.addEventListener('change', function (e) {
+			var t = e.target;
+			if (t && t.hasAttribute && t.hasAttribute('data-autosubmit') && t.form) { t.form.submit() }
+		});
 		var SUBMITS = '[type=submit], button:not([type])';
 		function buttonsOf(form) {
 			var list = Array.prototype.slice.call(form.querySelectorAll(SUBMITS));

@@ -71,3 +71,21 @@ platform layer depending on a school product's repository.
 
 `git filter-repo` was unavailable on the machine where the move happened, so the
 files were copied rather than replanted with their commits.
+
+## Content-Security-Policy
+
+Core sends a nonce-based policy: a `<script>` runs only with the request's
+nonce, and inline handlers (`onclick="…"`) never run. Every script the kit
+writes carries `nonce={ templ.GetNonce(ctx) }`, so render with
+`templ.WithNonce(ctx, plugin.CSPNonce(c))`. For what inline handlers used to do,
+`PageBehaviour` (inside `Shell`; add it to a page rendered without the shell)
+listens for:
+
+| Attribute | Does |
+|---|---|
+| `data-print` | `window.print()` |
+| `data-dialog-open="id"` | opens the `<dialog>` with that id |
+| `data-dialog-open-next` | opens the `<dialog>` right after the element |
+| `data-dialog-close` | closes the `<dialog>` it is in |
+| `data-autosubmit` | submits its form on change |
+| `data-prompt="question"` `data-prompt-field="name"` | on a submit button: asks, puts the answer in the form's `name` field, and cancels the submit on an empty answer |
