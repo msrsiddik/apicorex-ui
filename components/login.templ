@@ -11,7 +11,7 @@ type LoginPage struct {
 	// wordless header rather than another product's name.
 	AppName string
 	Theme   string
-	CSRF     string
+	CSRF    string
 	// AssetVersion busts the browser cache on the CSS/JS URLs — see
 	// Page.AssetVersion's comment for why this matters.
 	AssetVersion string
@@ -36,6 +36,16 @@ type LoginPage struct {
 	// methods exist.
 	GoogleEnabled bool
 	PasswordLogin bool
+
+	// PasskeyLogin offers "sign in with a passkey": the button, and the
+	// browser's own suggestion on the email field. The page posts the answer
+	// to BasePath+"/passkey" as a form, so whatever follows (the chooser, an
+	// address check, the redirect) is the server's ordinary page.
+	PasskeyLogin bool
+	// PasskeyTicket is set when a passkey proved someone who works in several
+	// institutions: the chooser then sends it instead of asking for the
+	// password again (the passkey already proved who they are).
+	PasskeyTicket string
 }
 
 // TenantChoice is one institution in the chooser.
@@ -69,7 +79,6 @@ templ Login(p LoginPage) {
 					<h1 class="text-2xl font-bold text-primary">{ p.AppName }</h1>
 					<p class="mt-1 text-sm text-base-content/60">{ i18n.T(ctx, "kit.app.tagline") }</p>
 				</div>
-
 				<div class="rounded-xl border border-base-300 bg-base-100 p-6 shadow-sm">
 					if len(p.Tenants) > 0 {
 						@tenantChooser(p)
@@ -77,7 +86,6 @@ templ Login(p LoginPage) {
 						@loginForm(p)
 					}
 				</div>
-
 				<div class="mt-4 flex justify-center">
 					@LanguageToggle(p.BasePath, p.Locale)
 				</div>
@@ -89,48 +97,85 @@ templ Login(p LoginPage) {
 templ loginForm(p LoginPage) {
 	<h2 class="text-lg font-semibold">{ i18n.T(ctx, "kit.auth.login_title") }</h2>
 	<p class="mt-1 text-sm text-base-content/60">{ i18n.T(ctx, "kit.auth.login_subtitle") }</p>
-
 	if p.Error != "" {
 		@Alert("error", p.Error, "")
 	}
-
 	<form method="post" action={ templ.SafeURL(p.BasePath) } class="mt-5 space-y-4">
-			if p.Next != "" {
-				<input type="hidden" name="next" value={ p.Next }/>
-			}
+		if p.Next != "" {
+			<input type="hidden" name="next" value={ p.Next }/>
+		}
 		<input type="hidden" name="_csrf" value={ p.CSRF }/>
-
 		@Field(FieldProps{
-			Name:  "email",
-			Label: i18n.T(ctx, "kit.auth.email"),
+			Name:     "email",
+			Label:    i18n.T(ctx, "kit.auth.email"),
 			Value:    p.Email,
 			Type:     "email",
 			Required: true,
-			Attrs: templ.Attributes{"autocomplete": "username", "autofocus": true},
+			Attrs:    templ.Attributes{"autocomplete": emailAutocomplete(p), "autofocus": true},
 		})
-
 		if p.PasswordLogin {
 			@Field(FieldProps{
-				Name:  "password",
+				Name:     "password",
 				Label:    i18n.T(ctx, "kit.auth.password"),
 				Type:     "password",
 				Required: true,
 				Attrs:    templ.Attributes{"autocomplete": "current-password"},
 			})
 		}
-
 		<button type="submit" class="btn btn-primary w-full gap-1.5">
 			@Icon("log-in", "size-4")
 			{ i18n.T(ctx, "kit.auth.sign_in") }
 		</button>
 	</form>
-
+	if p.PasskeyLogin || p.GoogleEnabled {
+		<div class="divider my-5 text-xs text-base-content/40">{ i18n.T(ctx, "kit.auth.or") }</div>
+	}
+	if p.PasskeyLogin {
+		@passkeyLogin(p)
+	}
 	if p.GoogleEnabled {
-		<div class="divider my-5 text-xs text-base-content/40"></div>
-		<a href={ templ.SafeURL(p.BasePath + "/login/google") } class="btn btn-outline w-full">
+		<a href={ templ.SafeURL(p.BasePath + "/login/google") } class="btn btn-outline mt-3 w-full">
 			{ i18n.T(ctx, "kit.auth.sign_in_google") }
 		</a>
 	}
+}
+
+// emailAutocomplete adds "webauthn" when passkeys are offered: the browser
+// then lists the person's passkeys under the email field (conditional UI).
+func emailAutocomplete(p LoginPage) string {
+	if p.PasskeyLogin {
+		return "username webauthn"
+	}
+	return "username"
+}
+
+// passkeyLogin is the passkey button and the form its answer goes in. The
+// script (js/passkey-login.js) asks the server for a challenge, lets the
+// browser sign it, and submits the form; without the script, or in a browser
+// without passkeys, the button stays hidden.
+templ passkeyLogin(p LoginPage) {
+	<div
+		data-passkey-login
+		data-start={ p.BasePath + "/passkey/start" }
+		data-csrf={ p.CSRF }
+		data-msg-failed={ i18n.T(ctx, "kit.auth.passkey_failed") }
+		hidden
+	>
+		<button type="button" class="btn btn-outline w-full gap-1.5" data-passkey-button>
+			@Icon("key-round", "size-4")
+			{ i18n.T(ctx, "kit.auth.sign_in_passkey") }
+		</button>
+		<p class="mt-2 hidden text-center text-sm text-error" data-passkey-error role="alert"></p>
+		<form method="post" action={ templ.SafeURL(p.BasePath + "/passkey") } data-passkey-form>
+			<input type="hidden" name="_csrf" value={ p.CSRF }/>
+			if p.Next != "" {
+				<input type="hidden" name="next" value={ p.Next }/>
+			}
+			<input type="hidden" name="ceremony"/>
+			<input type="hidden" name="credential"/>
+		</form>
+	</div>
+	<script nonce={ templ.GetNonce(ctx) } src={ p.BasePath + "/static/js/passkey-login.js?v=" + p.AssetVersion } defer></script>
 }
 
 // tenantChooser appears when one email belongs to several institutions.
@@ -144,21 +189,25 @@ templ loginForm(p LoginPage) {
 templ tenantChooser(p LoginPage) {
 	<h2 class="text-lg font-semibold">{ i18n.T(ctx, "kit.auth.choose_institution") }</h2>
 	<p class="mt-1 text-sm text-base-content/60">{ i18n.T(ctx, "kit.auth.choose_institution_help") }</p>
-
 	if p.Error != "" {
 		@Alert("error", p.Error, "")
 	}
-
 	<form
 		method="post"
-		action={ templ.SafeURL(p.BasePath + "/login") }
+		action={ templ.SafeURL(chooserAction(p)) }
 		class="mt-5 space-y-4"
 		x-data="{ slug: '' }"
 	>
 		<input type="hidden" name="_csrf" value={ p.CSRF }/>
-		<input type="hidden" name="email" value={ p.Email }/>
+		if p.PasskeyTicket != "" {
+			<input type="hidden" name="ticket" value={ p.PasskeyTicket }/>
+			if p.Next != "" {
+				<input type="hidden" name="next" value={ p.Next }/>
+			}
+		} else {
+			<input type="hidden" name="email" value={ p.Email }/>
+		}
 		<input type="hidden" name="slug" x-model="slug"/>
-
 		<div class="space-y-2">
 			for _, t := range p.Tenants {
 				<label class="flex cursor-pointer items-center gap-3 rounded-lg border border-base-300 px-4 py-3 transition-colors hover:border-primary hover:bg-base-200">
@@ -177,21 +226,20 @@ templ tenantChooser(p LoginPage) {
 				</label>
 			}
 		</div>
-
-		@Field(FieldProps{
-			Name:  "password",
-			Label:    i18n.T(ctx, "kit.auth.password"),
-			Type:     "password",
-			Required: true,
-			Attrs:    templ.Attributes{"autocomplete": "current-password", "autofocus": true},
-		})
-
+		if p.PasskeyTicket == "" {
+			@Field(FieldProps{
+				Name:     "password",
+				Label:    i18n.T(ctx, "kit.auth.password"),
+				Type:     "password",
+				Required: true,
+				Attrs:    templ.Attributes{"autocomplete": "current-password", "autofocus": true},
+			})
+		}
 		<button type="submit" class="btn btn-primary w-full gap-1.5" x-bind:disabled="!slug">
 			@Icon("log-in", "size-4")
 			{ i18n.T(ctx, "kit.auth.sign_in") }
 		</button>
 	</form>
-
 	<a href={ templ.SafeURL(p.BasePath + "/login") } class="btn btn-ghost btn-sm mt-3 w-full">
 		{ i18n.T(ctx, "kit.action.back") }
 	</a>
@@ -204,4 +252,13 @@ func (p LoginPage) ThemeOr() string {
 		return p.Theme
 	}
 	return "schoolyze"
+}
+
+// chooserAction is where the chooser posts: back to the password form, or,
+// after a passkey, to the passkey's own step with its ticket.
+func chooserAction(p LoginPage) string {
+	if p.PasskeyTicket != "" {
+		return p.BasePath + "/passkey/choose"
+	}
+	return p.BasePath + "/login"
 }

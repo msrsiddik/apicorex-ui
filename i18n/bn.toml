@@ -14,6 +14,9 @@ previous = "পূর্ববর্তী"
 search = "খুঁজুন"
 
 [kit.auth]
+or = "অথবা"
+sign_in_passkey = "পাসকি দিয়ে প্রবেশ"
+passkey_failed = "পাসকি দিয়ে প্রবেশ করা গেল না। আবার চেষ্টা করুন, অথবা পাসওয়ার্ড দিয়ে প্রবেশ করুন।"
 invalid_credentials = "ইমেইল বা পাসওয়ার্ড সঠিক নয়"
 choose_institution = "প্রতিষ্ঠান নির্বাচন করুন"
 choose_institution_help = "এই ইমেইলটি একাধিক প্রতিষ্ঠানে যুক্ত"
