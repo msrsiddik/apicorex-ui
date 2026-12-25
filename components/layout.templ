@@ -688,7 +688,10 @@ templ pageBehaviour() {
 		document.addEventListener('submit', function (e) {
 			var f = e.target;
 			if (!f || f.tagName !== 'FORM' || e.defaultPrevented) { return }
-			if ((f.method || '').toLowerCase() !== 'post' || (f.target && f.target !== '_self') || f.hasAttribute('hx-post')) { return }
+			// Attributes, not f.method and f.target: a field named "method"
+			// (a payment form's) hides the form's own property of that name.
+			var target = f.getAttribute('target');
+			if ((f.getAttribute('method') || '').toLowerCase() !== 'post' || (target && target !== '_self') || f.hasAttribute('hx-post')) { return }
 			if (f.dataset.submitting) { e.preventDefault(); return }
 			f.dataset.submitting = '1';
 			setTimeout(function () { lock(f) }, 0);
